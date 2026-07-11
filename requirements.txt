@@ -1,0 +1,8 @@
+python-dotenv
+transformers
+torch
+accelerate
+peft
+bitsandbytes
+sentence-transformers
+faiss-cpu
