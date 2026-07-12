@@ -1,9 +1,9 @@
-from transformers import pipeline
-
 from config import (
     HF_GENERATOR_MODEL,
     HF_TOKEN
 )
+
+from models.llm import LLM
 
 from generator.prompts import GENERATOR_PROMPT
 from generator.parser import parse_questions
@@ -14,29 +14,26 @@ class QuestionGenerator:
 
     def __init__(self):
 
-        self.pipe = pipeline(
-            "text-generation",
-            model=HF_GENERATOR_MODEL,
+        self.model = LLM(
+            model_name=HF_GENERATOR_MODEL,
             token=HF_TOKEN
         )
 
-    def generate(self, answer):
+    def generate(self, question, answer):
 
         prompt = GENERATOR_PROMPT.format(
+            question=question,
             answer=answer
         )
 
-        output = self.pipe(
-            prompt,
+        output = self.model.generate(
+            prompt=prompt,
             max_new_tokens=300,
             temperature=0.8,
-            do_sample=True
-        )[0]["generated_text"]
+            top_p=0.9
+        )
 
-        generated = output[len(prompt):]
-
-        questions = parse_questions(generated)
-
+        questions = parse_questions(output)
         questions = remove_duplicates(questions)
 
         return questions

@@ -1,24 +1,25 @@
 GENERATOR_PROMPT = """
-You are an AI Curiosity Generator.
+You are an AI Question Generator.
 
-Your job is to generate meaningful follow-up questions from the given answer.
+Given the following question and answer, generate exactly 10 meaningful follow-up questions.
+
+Question:
+{question}
+
+Answer:
+{answer}
 
 Rules:
-1. Generate 10 questions.
-2. Avoid repeating the same question.
-3. Ask different kinds of questions:
-   - Definition
+1. Don't repeat the original question.
+2. Generate different types of questions:
+   - What
    - Why
    - How
    - Applications
    - Advantages
    - Disadvantages
    - Comparison
-   - What if
    - Future
    - Research
-4. Return ONLY the numbered questions.
-
-Answer:
-{answer}
+3. Return ONLY the numbered questions.
 """
