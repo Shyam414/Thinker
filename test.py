@@ -1,17 +1,14 @@
-from generator.generator import QuestionGenerator
+from learner.model import LearnerModel
+from learner.q_generator import QuestionGenerator
 
-generator = QuestionGenerator()
+learner = LearnerModel()
 
-question = "What is Deep Learning?"
+generator = QuestionGenerator(
+    learner
+)
 
-answer = """
-Deep Learning is a subset of Machine Learning that
-uses neural networks with multiple hidden layers.
-"""
+questions = generator.generate(
+    "dl is deep learning"
+)
 
-questions = generator.generate(question, answer)
-
-print("=" * 50)
-
-for i, q in enumerate(questions, start=1):
-    print(f"{i}. {q}")
+print(questions)
