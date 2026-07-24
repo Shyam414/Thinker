@@ -1,106 +1,140 @@
 import json
 import os
+import threading
 
 
 class QueueManager:
-
     def __init__(self, path="storage/learning_queue.json"):
         self.path = path
+        self.lock = threading.Lock()
 
-        folder = os.path.dirname(self.path)
+        folder = os.path.dirname(path)
         if folder:
             os.makedirs(folder, exist_ok=True)
 
-        if not os.path.exists(self.path):
-            with open(self.path, "w") as f:
-                json.dump([], f, indent=4)
+        if not os.path.exists(path):
+            self._write([])
 
-    def load(self):
+    def _read(self):
         try:
-            with open(self.path, "r") as f:
+            with open(self.path, "r", encoding="utf-8") as f:
                 content = f.read().strip()
-
                 if not content:
                     return []
-
                 return json.loads(content)
-
-        except (FileNotFoundError, json.JSONDecodeError):
-            self.save([])
+        except Exception:
             return []
 
+    def _write(self, data):
+        temp = self.path + ".tmp"
+
+        with open(temp, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=4, ensure_ascii=False)
+
+        os.replace(temp, self.path)
+
+    def load(self):
+        with self.lock:
+            return self._read()
+
     def save(self, queue):
-        with open(self.path, "w") as f:
-            json.dump(queue, f, indent=4)
+        with self.lock:
+            self._write(queue)
 
-    def add_question(self, question, priority=1, parent=None, depth=0):
-
-        queue = self.load()
-
-        next_id = max((item["id"] for item in queue), default=0) + 1
-
-        item = {
-            "id": next_id,
-            "question": question,
-            "priority": priority,
-            "parent": parent,
-            "depth": depth,
-            "status": "pending"
-        }
-
-        queue.append(item)
-
-        queue.sort(key=lambda x: x["priority"])
-
-        self.save(queue)
-
-    def next_question(self):
+    def exists(self, question):
+        question = question.strip().lower()
 
         queue = self.load()
 
         for item in queue:
-            if item["status"] == "pending":
-                item["status"] = "processing"
-                self.save(queue)
-                return item
+            if item["question"].strip().lower() == question:
+                return True
 
-        return None
+        return False
 
-    def complete(self, question_id):
+    def add_question(
+        self,
+        question,
+        priority=1,
+        parent=None,
+        depth=0
+    ):
+        question = question.strip()
 
-        queue = self.load()
+        with self.lock:
+            queue = self._read()
 
-        for item in queue:
-            if item["id"] == question_id:
-                item["status"] = "done"
-                break
+            for item in queue:
+                if item["question"].strip().lower() == question.lower():
+                    return False
 
-        self.save(queue)
+            next_id = max(
+                (x["id"] for x in queue),
+                default=0
+            ) + 1
 
-    def reset(self, question_id):
+            queue.append(
+                {
+                    "id": next_id,
+                    "question": question,
+                    "priority": priority,
+                    "parent": parent,
+                    "depth": depth,
+                    "status": "pending",
+                }
+            )
 
-        queue = self.load()
+            queue.sort(
+                key=lambda x: (x["priority"], x["depth"])
+            )
 
-        for item in queue:
+            self._write(queue)
 
-            if item["id"] == question_id:
+        return True
 
-                item["status"] = "pending"
+    def pop_next_question(self):
+        with self.lock:
+            queue = self._read()
 
-        self.save(queue)
+            if not queue:
+                return None
+
+            item = queue.pop(0)
+
+            self._write(queue)
+
+            return item
+
+    def requeue(self, item):
+        with self.lock:
+            queue = self._read()
+
+            queue.append(item)
+
+            queue.sort(
+                key=lambda x: (x["priority"], x["depth"])
+            )
+
+            self._write(queue)
 
     def remove(self, question_id):
+        with self.lock:
+            queue = self._read()
 
-        queue = self.load()
+            queue = [
+                x
+                for x in queue
+                if x["id"] != question_id
+            ]
 
-        queue = [
+            self._write(queue)
 
-            item
+    def clear(self):
+        with self.lock:
+            self._write([])
 
-            for item in queue
+    def size(self):
+        return len(self.load())
 
-            if item["id"] != question_id
-
-        ]
-
-        self.save(queue)
+    def pending(self):
+        return self.load()

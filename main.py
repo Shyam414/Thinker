@@ -3,145 +3,125 @@ import time
 
 from queue_manager import QueueManager
 from rag.rag import RAG
-
 from learner.model import LearnerModel
 from learner.finetune import FineTuner
 from learner.q_generator import QuestionGenerator
 
+MAX_DEPTH = 3
+SAVE_EVERY = 10
 
 queue = QueueManager()
-
 rag = RAG()
-
 learner = LearnerModel()
-
 trainer = FineTuner(learner)
-
 generator = QuestionGenerator(learner)
 
+processed = 0
 
-# =====================================================
 
 def worker():
+    global processed
 
     while True:
 
-        item = queue.next_question()
+        item = queue.pop_next_question()
 
         if item is None:
-
             time.sleep(1)
-
             continue
+
+        print("\n" + "=" * 60)
+        print("Question :", item["question"])
+        print("Depth    :", item["depth"])
+        print("=" * 60)
 
         try:
 
-            print("\n" + "=" * 60)
-            print("Processing :", item["question"])
-            print("=" * 60)
+            example = rag.training_example(item["question"])
 
-            # ----------------------------
-            # RAG
-            # ----------------------------
-
-            context = rag.search(item["question"])
+            if example is None:
+                print("No knowledge found.")
+                continue
 
 
-            print("RAG Finished")
 
-            # ----------------------------
-            # Train
-            # ----------------------------
+            trainer.train(example)
 
-            trainer.train(context)
+            processed += 1
 
-            print("Training Finished")
+            # Save occasionally
+            if processed % SAVE_EVERY == 0:
+                learner.save_adapter()
 
-            # ----------------------------
-            # Generate Questions
-            # ----------------------------
+            if item["depth"] >= MAX_DEPTH:
+                print("Maximum depth reached.")
+                continue
 
-            questions = generator.generate(
-                context
-            )
+            context = rag.generator_context(item["question"])
 
-            print(f"Generated {len(questions)} Questions")
+            questions = generator.generate(context)
 
-            # ----------------------------
-            # Add Generated Questions
-            # ----------------------------
+            print(f"Generated {len(questions)} questions")
 
             for q in questions:
 
                 queue.add_question(
-
                     question=q,
-
-                    priority=1,
-
+                    priority=item["priority"] + 1,
                     parent=item["id"],
-
                     depth=item["depth"] + 1
-
                 )
-
-            # ----------------------------
-            # Remove Processed Question
-            # ----------------------------
-
-            queue.remove(
-                item["id"]
-            )
-
-            print("Question Removed")
 
         except Exception as e:
 
-            print("\nWorker Error:", e)
+            print("Worker Error:", e)
 
-            queue.reset(
-                item["id"]
-            )
+            queue.requeue(item)
 
             time.sleep(2)
 
 
-# =====================================================
+def main():
 
-threading.Thread(
-
-    target=worker,
-
-    daemon=True
-
-).start()
-
-print("\nThinker Started...\n")
-
-
-while True:
-
-    question = input("Ask : ").strip()
-
-    if question.lower() == "exit":
-
-        print("Stopping Thinker...")
-
-        break
-
-    if question == "":
-        continue
-
-    queue.add_question(
-
-        question=question,
-
-        priority=0,
-
-        parent=None,
-
-        depth=0
-
+    thread = threading.Thread(
+        target=worker,
+        daemon=True
     )
 
-    print("Question Added")
+    thread.start()
+
+    print("=" * 60)
+    print("Self Learning Agent Started")
+    print("Type 'exit' to quit.")
+    print("=" * 60)
+
+    while True:
+
+        question = input("\nAsk > ").strip()
+
+        if not question:
+            continue
+
+        if question.lower() == "exit":
+
+            learner.save_adapter()
+
+            print("Adapter Saved")
+
+            break
+
+        added = queue.add_question(
+            question=question,
+            priority=0,
+            parent=None,
+            depth=0
+        )
+
+        if added:
+            print("Question Added")
+        else:
+            print("Question Already Exists")
+
+
+if __name__ == "__main__":
+    main()

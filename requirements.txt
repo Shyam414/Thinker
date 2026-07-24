@@ -6,3 +6,4 @@ peft
 bitsandbytes
 sentence-transformers
 faiss-cpu
+tavily

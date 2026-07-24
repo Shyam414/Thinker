@@ -1,66 +1,93 @@
 from tavily import TavilyClient
-
 from config import TAVILY_API_KEY
 
-
 class RAG:
-
     def __init__(self):
-
-        self.client = TavilyClient(
-            api_key=TAVILY_API_KEY
-        )
-
-    # ----------------------------------------------------
+        self.client = TavilyClient(api_key=TAVILY_API_KEY)
 
     def search(self, question):
+        """
+        Returns:
+        {
+            "question": "...",
+            "answer": "...",
+            "context": "...",
+            "sources": [...]
+        }
+        """
 
         response = self.client.search(
-
             query=question,
-
             search_depth="advanced",
-
-            max_results=5,
-
+            max_results=3,
             include_answer=True,
-
-            include_raw_content=True
-
+            include_raw_content=False
         )
 
-        context = ""
+        answer = response.get("answer", "").strip()
 
-        # AI generated answer
-        if response.get("answer"):
+        context_parts = []
 
-            context += "Summary:\n"
+        for result in response.get("results", []):
+            title = result.get("title", "").strip()
+            content = result.get("content", "").strip()
+            url = result.get("url", "").strip()
 
-            context += response["answer"]
+            text = ""
 
-            context += "\n\n"
+            if title:
+                text += f"Title: {title}\n"
 
-        # Retrieved documents
-        if response.get("results"):
+            if content:
+                text += f"{content}\n"
 
-            context += "Knowledge:\n\n"
+            if url:
+                text += f"Source: {url}"
 
-            for doc in response["results"]:
+            context_parts.append(text.strip())
 
-                title = doc.get("title", "")
+        context = "\n\n".join(context_parts)
 
-                content = doc.get("content", "")
+        return {
+            "question": question,
+            "answer": answer,
+            "context": context,
+            "sources": response.get("results", [])
+        }
 
-                raw = doc.get("raw_content", "")
+    def training_example(self, question):
+        """
+        Returns a LoRA-ready training sample.
+        """
 
-                context += f"Title: {title}\n"
+        result = self.search(question)
 
-                context += f"{content}\n"
+        response = result["answer"]
 
-                if raw:
+        if len(response.strip()) == 0:
+            return None
 
-                    context += raw
+        return f"""### Instruction:
+{question}
 
-                context += "\n\n"
+### Response:
+{response}
+"""
 
-        return context.strip()
+    def generator_context(self, question):
+        """
+        Context used for generating follow-up questions.
+        """
+
+        result = self.search(question)
+
+        return f"""
+Question:
+{question}
+
+Answer:
+{result["answer"]}
+
+Knowledge:
+{result["context"]}
+""".strip()
